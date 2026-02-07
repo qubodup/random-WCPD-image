@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wikimedia CC0 / PD Random Grabber</title>
+
+<style>
+body {
+  font-family: sans-serif;
+  margin: 20px;
+}
+
+.controls {
+  margin-bottom: 15px;
+}
+
+label {
+  margin-right: 10px;
+}
+
+button {
+  margin-right: 5px;
+}
+
+.status {
+  margin: 10px 0;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 900px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 6px 8px;
+}
+
+th {
+  background: #eee;
+  text-align: left;
+}
+
+tr:nth-child(even) {
+  background: #f7f7f7;
+}
+
+tr:hover {
+  background: #e9e9e9;
+}
+
+td.actions {
+  width: 40px;
+  padding: 0;
+  position: relative;
+}
+
+td.actions button {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Random Wikimedia Commons (CC0 / Public Domain)</h2>
+
+<div class="controls">
+  <label>
+    Fetch count:
+    <input type="number" id="count" min="1" max="50" value="5">
+  </label>
+	<label>
+		<input type="checkbox" id="showThumbs">
+		thumbnails
+	</label>
+
+  <button onclick="fetchImages()">Fetch</button>
+  <button onclick="resetCount()">Reset to 5</button>
+  <button onclick="clearMatches()">Clear matches</button>
+</div>
+
+<div class="status">
+  <div>Total fetched (all time): <span id="totalFetched">0</span> Matched licenses: <span id="matchedCount">0</span> Discarded: <span id="discardedCount">0</span></div>
+</div>
+
+<div id="tableWrap">
+
+<table>
+  <!--<thead>
+    <tr>
+      <th>Filename</th>
+      <th>License</th>
+      <th class="actions"></th>
+    </tr>
+  </thead>-->
+  <tbody id="results"></tbody>
+</table>
+
+<script>
+const RAW_KEY = "wm_raw";
+const MATCH_KEY = "wm_matches";
+const DISCARD_KEY = "wm_discarded";
+
+const LICENSE_OK = [
+  "CC0",
+  "Public domain",
+  "PD-old",
+  "PD-US",
+  "PD-art",
+  "PD-self"
+];
+
+const THUMB_KEY = "wm_show_thumbs";
+
+const thumbCheckbox = document.getElementById("showThumbs");
+thumbCheckbox.checked = localStorage.getItem(THUMB_KEY) === "1";
+
+thumbCheckbox.onchange = () => {
+  localStorage.setItem(THUMB_KEY, thumbCheckbox.checked ? "1" : "0");
+  renderMatches();
+};
+
+
+function load(key) {
+  return JSON.parse(localStorage.getItem(key) || "[]");
+}
+
+function save(key, val) {
+  localStorage.setItem(key, JSON.stringify(val));
+}
+
+function updateStatus() {
+  document.getElementById("totalFetched").textContent =
+    load(RAW_KEY).length;
+
+  document.getElementById("matchedCount").textContent =
+    load(MATCH_KEY).length;
+
+  document.getElementById("discardedCount").textContent =
+    load(DISCARD_KEY).length;
+}
+
+function renderMatches() {
+  const tbody = document.getElementById("results");
+  tbody.innerHTML = "";
+
+  const matches = load(MATCH_KEY);
+	const reversed = matches.slice().reverse();
+
+	reversed.forEach((item, idx) => {
+		const realIndex = matches.length - 1 - idx;
+
+    const tr = document.createElement("tr");
+
+    const tdName = document.createElement("td");
+
+		const showThumbs =
+			localStorage.getItem(THUMB_KEY) === "1";
+
+		if (showThumbs) {
+			const thumbLink = document.createElement("a");
+			thumbLink.href = item.commonsPage;
+			thumbLink.target = "_blank";
+
+			const img = document.createElement("img");
+			img.src = item.thumbUrl;
+			img.style.maxWidth = "300px";
+			img.style.display = "block";
+			img.style.marginBottom = "4px";
+
+			thumbLink.appendChild(img);
+			tdName.appendChild(thumbLink);
+		}
+
+
+		const nameLink = document.createElement("a");
+		nameLink.href = item.commonsPage;
+		nameLink.textContent = item.fileName;
+		nameLink.target = "_blank";
+
+		const smallLink = document.createElement("a");
+		smallLink.href = item.thumbUrl;
+		smallLink.textContent = "small";
+		smallLink.target = "_blank";
+
+		const fullLink = document.createElement("a");
+		fullLink.href = item.fullUrl;
+		fullLink.textContent = "full size";
+		fullLink.target = "_blank";
+
+		tdName.appendChild(nameLink);
+		tdName.appendChild(
+			document.createTextNode(" [")
+		);
+		tdName.appendChild(smallLink);
+		tdName.appendChild(
+			document.createTextNode(" | ")
+		);
+		tdName.appendChild(fullLink);
+		tdName.appendChild(
+			document.createTextNode("]")
+		);
+
+
+    const tdLic = document.createElement("td");
+    tdLic.textContent = item.license
+			.replace(/public domain/i, "PD");
+
+
+    const tdAct = document.createElement("td");
+    tdAct.className = "actions";
+    const del = document.createElement("button");
+    del.textContent = "x";
+    del.onclick = () => deleteMatch(realIndex);
+    tdAct.appendChild(del);
+
+    tr.appendChild(tdName);
+    tr.appendChild(tdLic);
+    tr.appendChild(tdAct);
+
+    tbody.appendChild(tr);
+  });
+}
+
+function deleteMatch(index) {
+  const matches = load(MATCH_KEY);
+  matches.splice(index, 1);
+  save(MATCH_KEY, matches);
+  updateStatus();
+  renderMatches();
+}
+
+function clearMatches() {
+  save(MATCH_KEY, []);
+  updateStatus();
+  renderMatches();
+}
+
+function resetCount() {
+  document.getElementById("count").value = 5;
+}
+
+async function fetchImages() {
+  const count = Math.min(
+    parseInt(document.getElementById("count").value, 10) || 5,
+    50
+  );
+
+  const url =
+    "https://commons.wikimedia.org/w/api.php" +
+    "?action=query" +
+    "&generator=random" +
+    "&grnnamespace=6" +
+    "&grnlimit=" + count +
+    "&prop=imageinfo" +
+    "&iiprop=url|extmetadata" +
+		"&iiurlwidth=300" +
+    "&format=json" +
+    "&origin=*";
+
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!data.query) return;
+
+  const raw = load(RAW_KEY);
+	const matches = load(MATCH_KEY);
+	const discarded = load(DISCARD_KEY);
+
+  Object.values(data.query.pages).forEach(p => {
+    const info = p.imageinfo?.[0];
+    if (!info) return;
+
+		const license =
+			info.extmetadata?.LicenseShortName?.value ||
+			info.extmetadata?.License?.value ||
+			"";
+
+		const fileName = p.title.replace("File:", "");
+		const commonsPage =
+			"https://commons.wikimedia.org/wiki/" +
+			encodeURIComponent(p.title);
+
+		const thumbUrl =
+			info.thumburl ||
+			(info.url + "?width=300");
+
+		const entry = {
+			title: p.title,
+			fileName,
+			commonsPage,
+			fullUrl: info.url,
+			thumbUrl,
+			license
+		};
+
+
+    raw.push(entry);
+
+		const isAllowed = LICENSE_OK.some(l =>
+			license.toLowerCase().includes(l.toLowerCase())
+		);
+
+    if (isAllowed) {
+      matches.push(entry);
+    } else {
+      discarded.push(entry);
+    }
+  });
+
+  save(RAW_KEY, raw);
+  save(MATCH_KEY, matches);
+  save(DISCARD_KEY, discarded);
+
+  updateStatus();
+  renderMatches();
+}
+
+updateStatus();
+renderMatches();
+</script>
+
+</body>
+</html>
